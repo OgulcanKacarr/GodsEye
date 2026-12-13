@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "23360472537",
+    "project_id": "godseye-7dec4",
+    "storage_bucket": "godseye-7dec4.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:23360472537:android:fe18426becb4345a8a05c8",
+        "android_client_info": {
+          "package_name": "com.godseye.godseye"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAQXkZV7x7r7CpS7et41o_JcT3EUKcjzII"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
