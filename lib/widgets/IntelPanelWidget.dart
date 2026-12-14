@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
@@ -32,7 +33,21 @@ class IntelPanelWidget extends StatefulWidget {
 }
 
 class _IntelPanelWidgetState extends State<IntelPanelWidget> {
-  bool _expandAllCandidates = false;
+  static const int _pageSize = 10;
+
+  int _visibleCount = _pageSize;
+  String _lastQuerySignature = '';
+
+  @override
+  void didUpdateWidget(covariant IntelPanelWidget oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final currentSig =
+        '${widget.vm.query}_${widget.vm.results.length}_${widget.vm.results.isNotEmpty ? widget.vm.results.first.tc : ''}';
+    if (currentSig != _lastQuerySignature) {
+      _lastQuerySignature = currentSig;
+      _visibleCount = _pageSize;
+    }
+  }
 
   int? _calculateAge(String birthDateStr) {
     final trimmed = birthDateStr.trim();
@@ -161,6 +176,18 @@ class _IntelPanelWidgetState extends State<IntelPanelWidget> {
     );
   }
 
+  void _showNextBatch(int totalCount) {
+    setState(() {
+      _visibleCount = math.min(_visibleCount + _pageSize, totalCount);
+    });
+  }
+
+  void _collapseList() {
+    setState(() {
+      _visibleCount = _pageSize;
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     const neon = Color(0xFF00FF6A);
@@ -171,9 +198,10 @@ class _IntelPanelWidgetState extends State<IntelPanelWidget> {
 
     final person = widget.vm.selectedPerson;
     final allResults = widget.vm.results;
-    final visibleCandidates = (_expandAllCandidates || allResults.length <= 4)
-        ? allResults
-        : allResults.take(4).toList();
+    final shownCount = math.min(_visibleCount, allResults.length);
+    final visibleCandidates = allResults.take(shownCount).toList();
+    final remainingCount = allResults.length - shownCount;
+    final nextStepCount = math.min(_pageSize, remainingCount);
 
     return Container(
       decoration: BoxDecoration(
@@ -199,7 +227,7 @@ class _IntelPanelWidgetState extends State<IntelPanelWidget> {
                 Expanded(
                   child: Text(
                     allResults.length > 1
-                        ? 'BULUNAN KİŞİLER (${allResults.length})'
+                        ? 'BULUNAN KİŞİLER ($shownCount / ${allResults.length})'
                         : 'HEDEF BİLGİLERİ',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
@@ -255,11 +283,12 @@ class _IntelPanelWidgetState extends State<IntelPanelWidget> {
                         children: [
                           Row(
                             children: [
-                              const Icon(Icons.people_outline, size: 14, color: neon),
+                              const Icon(Icons.people_outline,
+                                  size: 14, color: neon),
                               const SizedBox(width: 6),
                               Expanded(
                                 child: Text(
-                                  '${allResults.length} kişi eşleşti • detay için birine bas',
+                                  '$shownCount / ${allResults.length} kişi gösteriliyor • detay için bas',
                                   style: const TextStyle(
                                     color: muted,
                                     fontSize: 11,
@@ -267,17 +296,24 @@ class _IntelPanelWidgetState extends State<IntelPanelWidget> {
                                   ),
                                 ),
                               ),
-                              if (allResults.length > 4)
+                              if (remainingCount > 0)
                                 InkWell(
-                                  onTap: () => setState(
-                                        () => _expandAllCandidates =
-                                    !_expandAllCandidates,
-                                  ),
+                                  onTap: () => _showNextBatch(allResults.length),
                                   child: Text(
-                                    _expandAllCandidates
-                                        ? 'DARALT'
-                                        : 'TÜMÜ (${allResults.length})',
+                                    '+$nextStepCount DAHA',
                                     style: const TextStyle(
+                                      color: neon,
+                                      fontSize: 10.5,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                )
+                              else if (allResults.length > _pageSize)
+                                InkWell(
+                                  onTap: _collapseList,
+                                  child: const Text(
+                                    'DARALT',
+                                    style: TextStyle(
                                       color: neon,
                                       fontSize: 10.5,
                                       fontWeight: FontWeight.w800,
@@ -362,6 +398,63 @@ class _IntelPanelWidgetState extends State<IntelPanelWidget> {
                               ),
                             );
                           }),
+                          if (remainingCount > 0)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 4),
+                              child: OutlinedButton.icon(
+                                onPressed: () =>
+                                    _showNextBatch(allResults.length),
+                                style: OutlinedButton.styleFrom(
+                                  foregroundColor: neon,
+                                  side: BorderSide(
+                                    color: neon.withValues(alpha: 0.45),
+                                  ),
+                                  padding:
+                                  const EdgeInsets.symmetric(vertical: 7),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(8),
+                                  ),
+                                ),
+                                icon: const Icon(
+                                  Icons.keyboard_arrow_down_rounded,
+                                  size: 16,
+                                ),
+                                label: Text(
+                                  'DAHA FAZLA (+$nextStepCount KİŞİ • KALAN: $remainingCount)',
+                                  style: const TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                              ),
+                            )
+                          else if (allResults.length > _pageSize)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 4),
+                              child: OutlinedButton.icon(
+                                onPressed: _collapseList,
+                                style: OutlinedButton.styleFrom(
+                                  foregroundColor: muted,
+                                  side: BorderSide(color: border),
+                                  padding:
+                                  const EdgeInsets.symmetric(vertical: 7),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(8),
+                                  ),
+                                ),
+                                icon: const Icon(
+                                  Icons.keyboard_arrow_up_rounded,
+                                  size: 16,
+                                ),
+                                label: const Text(
+                                  'LİSTEYİ DARALT (İLK 10)',
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                              ),
+                            ),
                         ],
                       ),
                     ),
@@ -371,7 +464,8 @@ class _IntelPanelWidgetState extends State<IntelPanelWidget> {
                       label: 'ÜLKE',
                       value: widget.vm.ipResult!.country,
                       copied: widget.copiedTag == 'ÜLKE',
-                      onTap: () => widget.onCopy('ÜLKE', widget.vm.ipResult!.country),
+                      onTap: () =>
+                          widget.onCopy('ÜLKE', widget.vm.ipResult!.country),
                       border: border,
                       muted: muted,
                       neon: neon,
@@ -380,7 +474,8 @@ class _IntelPanelWidgetState extends State<IntelPanelWidget> {
                       label: 'BÖLGE',
                       value: widget.vm.ipResult!.regionName,
                       copied: widget.copiedTag == 'BÖLGE',
-                      onTap: () => widget.onCopy('BÖLGE', widget.vm.ipResult!.regionName),
+                      onTap: () => widget.onCopy(
+                          'BÖLGE', widget.vm.ipResult!.regionName),
                       border: border,
                       muted: muted,
                       neon: neon,
@@ -389,7 +484,8 @@ class _IntelPanelWidgetState extends State<IntelPanelWidget> {
                       label: 'ŞEHİR',
                       value: widget.vm.ipResult!.city,
                       copied: widget.copiedTag == 'ŞEHİR',
-                      onTap: () => widget.onCopy('ŞEHİR', widget.vm.ipResult!.city),
+                      onTap: () =>
+                          widget.onCopy('ŞEHİR', widget.vm.ipResult!.city),
                       border: border,
                       muted: muted,
                       neon: neon,
@@ -398,7 +494,8 @@ class _IntelPanelWidgetState extends State<IntelPanelWidget> {
                       label: 'ÜLKE KODU',
                       value: widget.vm.ipResult!.countryCode,
                       copied: widget.copiedTag == 'ÜLKE KODU',
-                      onTap: () => widget.onCopy('ÜLKE KODU', widget.vm.ipResult!.countryCode),
+                      onTap: () => widget.onCopy(
+                          'ÜLKE KODU', widget.vm.ipResult!.countryCode),
                       border: border,
                       muted: muted,
                       neon: neon,
@@ -407,7 +504,8 @@ class _IntelPanelWidgetState extends State<IntelPanelWidget> {
                       label: 'PLAKA / BÖLGE KODU',
                       value: widget.vm.ipResult!.region,
                       copied: widget.copiedTag == 'PLAKA / BÖLGE KODU',
-                      onTap: () => widget.onCopy('PLAKA / BÖLGE KODU', widget.vm.ipResult!.region),
+                      onTap: () => widget.onCopy(
+                          'PLAKA / BÖLGE KODU', widget.vm.ipResult!.region),
                       border: border,
                       muted: muted,
                       neon: neon,
@@ -416,7 +514,8 @@ class _IntelPanelWidgetState extends State<IntelPanelWidget> {
                       label: 'ZIP',
                       value: widget.vm.ipResult!.zip,
                       copied: widget.copiedTag == 'ZIP',
-                      onTap: () => widget.onCopy('ZIP', widget.vm.ipResult!.zip),
+                      onTap: () =>
+                          widget.onCopy('ZIP', widget.vm.ipResult!.zip),
                       border: border,
                       muted: muted,
                       neon: neon,
@@ -424,8 +523,10 @@ class _IntelPanelWidgetState extends State<IntelPanelWidget> {
                     _CopyableRow(
                       label: 'LAT / LON',
                       value: [
-                        if (widget.vm.ipResult!.lat != null) widget.vm.ipResult!.lat.toString(),
-                        if (widget.vm.ipResult!.lon != null) widget.vm.ipResult!.lon.toString(),
+                        if (widget.vm.ipResult!.lat != null)
+                          widget.vm.ipResult!.lat.toString(),
+                        if (widget.vm.ipResult!.lon != null)
+                          widget.vm.ipResult!.lon.toString(),
                       ].join(' , '),
                       copied: widget.copiedTag == 'LAT / LON',
                       onTap: () => widget.onCopy(
@@ -440,7 +541,8 @@ class _IntelPanelWidgetState extends State<IntelPanelWidget> {
                       label: 'ZAMAN DİLİMİ',
                       value: widget.vm.ipResult!.timezone,
                       copied: widget.copiedTag == 'ZAMAN DİLİMİ',
-                      onTap: () => widget.onCopy('ZAMAN DİLİMİ', widget.vm.ipResult!.timezone),
+                      onTap: () => widget.onCopy(
+                          'ZAMAN DİLİMİ', widget.vm.ipResult!.timezone),
                       border: border,
                       muted: muted,
                       neon: neon,
@@ -449,7 +551,8 @@ class _IntelPanelWidgetState extends State<IntelPanelWidget> {
                       label: 'ISP',
                       value: widget.vm.ipResult!.isp,
                       copied: widget.copiedTag == 'ISP',
-                      onTap: () => widget.onCopy('ISP', widget.vm.ipResult!.isp),
+                      onTap: () =>
+                          widget.onCopy('ISP', widget.vm.ipResult!.isp),
                       border: border,
                       muted: muted,
                       neon: neon,
@@ -458,7 +561,8 @@ class _IntelPanelWidgetState extends State<IntelPanelWidget> {
                       label: 'SORGU (IP)',
                       value: widget.vm.ipResult!.query,
                       copied: widget.copiedTag == 'SORGU (IP)',
-                      onTap: () => widget.onCopy('SORGU (IP)', widget.vm.ipResult!.query),
+                      onTap: () => widget.onCopy(
+                          'SORGU (IP)', widget.vm.ipResult!.query),
                       border: border,
                       muted: muted,
                       neon: neon,
@@ -468,7 +572,8 @@ class _IntelPanelWidgetState extends State<IntelPanelWidget> {
                       label: 'BİLGİ / HAKKINDA',
                       value: widget.vm.wpResult!.about,
                       copied: widget.copiedTag == 'BİLGİ / HAKKINDA',
-                      onTap: () => widget.onCopy('BİLGİ / HAKKINDA', widget.vm.wpResult!.about),
+                      onTap: () => widget.onCopy(
+                          'BİLGİ / HAKKINDA', widget.vm.wpResult!.about),
                       border: border,
                       muted: muted,
                       neon: neon,
@@ -477,7 +582,8 @@ class _IntelPanelWidgetState extends State<IntelPanelWidget> {
                       label: 'ÜLKE KODU',
                       value: widget.vm.wpResult!.countryCode,
                       copied: widget.copiedTag == 'ÜLKE KODU',
-                      onTap: () => widget.onCopy('ÜLKE KODU', widget.vm.wpResult!.countryCode),
+                      onTap: () => widget.onCopy(
+                          'ÜLKE KODU', widget.vm.wpResult!.countryCode),
                       border: border,
                       muted: muted,
                       neon: neon,
@@ -486,13 +592,15 @@ class _IntelPanelWidgetState extends State<IntelPanelWidget> {
                       label: 'TELEFON',
                       value: widget.vm.wpResult!.phone,
                       copied: widget.copiedTag == 'TELEFON',
-                      onTap: () => widget.onCopy('TELEFON', widget.vm.wpResult!.phone),
+                      onTap: () => widget.onCopy(
+                          'TELEFON', widget.vm.wpResult!.phone),
                       border: border,
                       muted: muted,
                       neon: neon,
                     ),
                     const SizedBox(height: 6),
-                    _buildWpPhotoCard(widget.vm.wpResult!.profilePic, border, muted, neon),
+                    _buildWpPhotoCard(
+                        widget.vm.wpResult!.profilePic, border, muted, neon),
                   ] else if (person == null)
                     const Padding(
                       padding: EdgeInsets.symmetric(vertical: 24),
@@ -512,7 +620,8 @@ class _IntelPanelWidgetState extends State<IntelPanelWidget> {
                         decoration: BoxDecoration(
                           color: neon.withValues(alpha: 0.1),
                           borderRadius: BorderRadius.circular(8),
-                          border: Border.all(color: neon.withValues(alpha: 0.35)),
+                          border:
+                          Border.all(color: neon.withValues(alpha: 0.35)),
                         ),
                         child: Wrap(
                           spacing: 6,
@@ -598,7 +707,8 @@ class _IntelPanelWidgetState extends State<IntelPanelWidget> {
                           decoration: BoxDecoration(
                             color: panelBg,
                             borderRadius: BorderRadius.circular(12),
-                            border: Border.all(color: neon.withValues(alpha: 0.3)),
+                            border:
+                            Border.all(color: neon.withValues(alpha: 0.3)),
                           ),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -629,7 +739,8 @@ class _IntelPanelWidgetState extends State<IntelPanelWidget> {
                                 label: 'TC KİMLİK',
                                 value: person.tc,
                                 copied: widget.copiedTag == 'TC KİMLİK',
-                                onTap: () => widget.onCopy('TC KİMLİK', person.tc),
+                                onTap: () =>
+                                    widget.onCopy('TC KİMLİK', person.tc),
                                 border: border,
                                 muted: muted,
                                 neon: neon,
@@ -662,7 +773,11 @@ class _IntelPanelWidgetState extends State<IntelPanelWidget> {
                                 copied: widget.copiedTag == 'NÜFUS / UYRUK',
                                 onTap: () => widget.onCopy(
                                   'NÜFUS / UYRUK',
-                                  [person.nufusIl, person.nufusIlce, person.uyruk]
+                                  [
+                                    person.nufusIl,
+                                    person.nufusIlce,
+                                    person.uyruk
+                                  ]
                                       .where((e) => e.trim().isNotEmpty)
                                       .join(' '),
                                 ),
@@ -728,7 +843,8 @@ class _IntelPanelWidgetState extends State<IntelPanelWidget> {
                                 label: 'ADRES',
                                 value: person.adres,
                                 copied: widget.copiedTag == 'ADRES',
-                                onTap: () => widget.onCopy('ADRES', person.adres),
+                                onTap: () =>
+                                    widget.onCopy('ADRES', person.adres),
                                 border: border,
                                 muted: muted,
                                 neon: neon,
@@ -823,6 +939,7 @@ class _CopyableRow extends StatelessWidget {
           ),
         ),
       ),
+
     );
   }
 }
